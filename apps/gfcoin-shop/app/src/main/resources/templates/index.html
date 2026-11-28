@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head('Produtos')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/layout :: alerts}"></div>
+
+    <section class="hero" sec:authorize="!isAuthenticated()">
+        <h1>Compre e venda com <span class="accent">GFCoin</span></h1>
+        <p>Crie sua conta e ganhe <strong>1000 GFCoin</strong> para gastar. Anuncie seus produtos com foto e receba GFCoin a cada venda.</p>
+        <a class="btn btn-primary btn-lg" th:href="@{/register}">Começar agora</a>
+    </section>
+
+    <div class="section-head">
+        <h2 th:text="${q != null and !#strings.isEmpty(q)} ? ('Resultados para “' + ${q} + '”') : 'Produtos'">Produtos</h2>
+        <span class="muted" th:text="${#lists.size(products)} + ' item(ns)'">0 itens</span>
+    </div>
+
+    <div class="empty" th:if="${#lists.isEmpty(products)}">
+        <p>Nenhum produto encontrado.</p>
+        <a class="btn btn-primary" th:href="@{/products/new}">Anunciar o primeiro</a>
+    </div>
+
+    <div class="grid">
+        <a class="card" th:each="p : ${products}" th:href="@{/products/{id}(id=${p.id})}">
+            <div class="card-img">
+                <img th:src="@{${p.imageUrl}}" th:alt="${p.name}" loading="lazy">
+                <span class="badge badge-soldout" th:unless="${p.available}">Esgotado</span>
+            </div>
+            <div class="card-body">
+                <h3 th:text="${p.name}">Produto</h3>
+                <p class="muted small" th:text="'por ' + ${p.seller.username}">por vendedor</p>
+                <div class="price"><span class="coin small">GF</span> <span th:text="${@fmt.coin(p.price)}">0,00</span></div>
+            </div>
+        </a>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

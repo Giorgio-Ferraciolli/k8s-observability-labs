@@ -1,0 +1,40 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: gfcoin-db
+    environment:
+      POSTGRES_DB: gfcoin
+      POSTGRES_USER: gfcoin
+      POSTGRES_PASSWORD: gfcoin
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gfcoin -d gfcoin"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  app:
+    build: .
+    container_name: gfcoin-app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/gfcoin
+      SPRING_DATASOURCE_USERNAME: gfcoin
+      SPRING_DATASOURCE_PASSWORD: gfcoin
+      SPRING_THYMELEAF_CACHE: "true"
+      UPLOAD_DIR: /uploads
+      SEED_DEMO_DATA: "true"
+      TZ: America/Sao_Paulo
+    ports:
+      - "8080:8080"
+    volumes:
+      - uploads:/uploads
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  uploads:

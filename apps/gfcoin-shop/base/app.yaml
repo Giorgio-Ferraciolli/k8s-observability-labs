@@ -1,0 +1,132 @@
+# GFCoin Shop (Spring Boot). Fotos dos produtos ficam no PVC gfcoin-uploads.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gfcoin-uploads
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: gfcoin-shop
+spec:
+  selector:
+    app: gfcoin-shop
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gfcoin-shop
+spec:
+  replicas: 1 # volume de uploads é ReadWriteOnce
+  strategy:
+    type: Recreate # evita dois pods disputando o mesmo PVC durante o deploy
+  selector:
+    matchLabels:
+      app: gfcoin-shop
+  template:
+    metadata:
+      labels:
+        app: gfcoin-shop
+    spec:
+      securityContext:
+        # O Dockerfile usa "USER app" (nome); o kubelet precisa do UID numérico para validar runAsNonRoot.
+        runAsNonRoot: true
+        runAsUser: 999 # uid do usuário "app" na imagem
+        runAsGroup: 999
+        fsGroup: 999   # permite gravar no volume de uploads
+      initContainers:
+        # Equivale ao depends_on/service_healthy do docker-compose.
+        - name: wait-db
+          image: postgres:16-alpine
+          command: ["sh", "-c", "until pg_isready -h gfcoin-db -p 5432; do echo aguardando banco; sleep 2; done"]
+          securityContext: { runAsUser: 70 } # usuário postgres da imagem alpine
+        # Copia o agente Java do OpenTelemetry para um volume compartilhado.
+        # Assim a imagem do app (e o Dockerfile) não precisam mudar.
+        - name: otel-agent
+          image: ghcr.io/open-telemetry/opentelemetry-operator/autoinstrumentation-java:2.34.0
+          command: ["cp", "/javaagent.jar", "/otel/javaagent.jar"]
+          volumeMounts:
+            - name: otel-agent
+              mountPath: /otel
+      containers:
+        - name: gfcoin-shop
+          image: gfcoin-shop:1.0.0
+          imagePullPolicy: IfNotPresent # imagem construída dentro do minikube, sem registry
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: SPRING_DATASOURCE_URL
+              value: jdbc:postgresql://gfcoin-db:5432/gfcoin
+            - name: SPRING_DATASOURCE_USERNAME
+              valueFrom: { secretKeyRef: { name: gfcoin-db, key: POSTGRES_USER } }
+            - name: SPRING_DATASOURCE_PASSWORD
+              valueFrom: { secretKeyRef: { name: gfcoin-db, key: POSTGRES_PASSWORD } }
+            - name: SPRING_THYMELEAF_CACHE
+              value: "true"
+            - name: UPLOAD_DIR
+              value: /uploads
+            - name: SEED_DEMO_DATA
+              value: "true"
+            - name: TZ
+              value: America/Sao_Paulo
+            - name: JAVA_OPTS
+              value: "-XX:MaxRAMPercentage=75"
+            # --- OpenTelemetry Java agent -> Alloy receiver (que repassa ao Grafana Cloud) ---
+            # JAVA_TOOL_OPTIONS é lido pela própria JVM, sem mudar o ENTRYPOINT da imagem.
+            - name: JAVA_TOOL_OPTIONS
+              value: "-javaagent:/otel/javaagent.jar"
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: OTEL_SERVICE_NAME
+              value: gfcoin-shop
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "deployment.environment.name=lab,k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME)"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            - name: OTEL_METRIC_EXPORT_INTERVAL
+              value: "15000"
+            # Logs já são coletados do stdout do pod pelo alloy-logs; OTLP aqui duplicaria.
+            - name: OTEL_LOGS_EXPORTER
+              value: none
+          # JVM demora para subir: startupProbe segura liveness/readiness até a porta abrir.
+          startupProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 5
+            failureThreshold: 36 # até 3 min
+          # Probe TCP: uma probe HTTP em /api/products geraria um trace (com SQL) a cada 10s.
+          # A dependência do banco já é garantida pelo initContainer wait-db.
+          readinessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 200m, memory: 640Mi }
+            limits: { memory: 1Gi } # +~150Mi para o agente OpenTelemetry
+          volumeMounts:
+            - name: uploads
+              mountPath: /uploads
+            - name: otel-agent
+              mountPath: /otel
+              readOnly: true
+      volumes:
+        - name: otel-agent
+          emptyDir: {}
+        - name: uploads
+          persistentVolumeClaim:
+            claimName: gfcoin-uploads

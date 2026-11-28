@@ -30,6 +30,7 @@ chmod +x ~/.local/bin/minikube ~/.local/bin/kubectl
 | Parar (mantém estado) | `./cluster/scripts/stop.sh` |
 | Apagar tudo | `./cluster/scripts/down.sh` |
 | Dashboard no navegador | `./cluster/scripts/dashboard.sh` (parar: `dashboard.sh stop`) |
+| Apps no navegador | sobem junto com o `up.sh`: myapp-python em :8080, gfcoin-shop em :8081 |
 | Acessar Services do Windows | `./cluster/scripts/tunnel.sh` (terminal separado) |
 | Status | `minikube status -p lab` |
 | Alloy → Grafana Cloud | `./infra/observability/install.sh` (requer `infra/observability/secrets.env`, ver `.example`) |
@@ -57,6 +58,26 @@ Observabilidade (Grafana Cloud):
 - **Traces e métricas**: auto-instrumentação OpenTelemetry (`opentelemetry-instrument` no Dockerfile, sem mudar o `app.py`), enviando via OTLP HTTP ao `k8s-monitoring-alloy-receiver.monitoring:4318`. Configuração pelas variáveis `OTEL_*` em `base/deployment.yaml`. No Tempo: `{resource.service.name="myapp-python"}`.
 - **Logs**: coletados do stdout do pod pelo `alloy-logs` (`{cluster="lab", namespace="myapp-python"}`). O export de logs via OTLP está desligado para não duplicar.
 - Probes são TCP para não gerar traces a cada 10s.
+
+### gfcoin-shop (Spring Boot 3 / Java 21 + PostgreSQL 16)
+E-commerce simulado com a moeda GFCoin. Projeto original em `apps/gfcoin-shop/app` (ver o README de lá), manifests em `apps/gfcoin-shop/base` + `overlays/lab` (namespace `gfcoin-shop`).
+
+```bash
+# 1ª vez: senha do banco (fica fora do git)
+cp apps/gfcoin-shop/overlays/lab/secrets.env.example apps/gfcoin-shop/overlays/lab/secrets.env
+#   e preencha POSTGRES_PASSWORD (ex.: openssl rand -hex 16)
+
+minikube -p lab image build -t gfcoin-shop:1.0.0 apps/gfcoin-shop/app   # build Maven multi-stage, ~2 min
+kubectl apply -k apps/gfcoin-shop/overlays/lab
+./apps/gfcoin-shop/expose.sh    # http://localhost:8081  (login demo: alice/senha123, bob/senha123)
+```
+- **PostgreSQL**: StatefulSet `gfcoin-db` com PVC de 2Gi. O app espera o banco num initContainer, equivalente ao `depends_on` do compose.
+- **Fotos**: PVC `gfcoin-uploads` (1Gi) em `/uploads`. Como o volume é RWO, o app roda com 1 réplica e estratégia `Recreate`.
+- Banco e fotos **persistem** entre restarts de pod e `stop.sh`/`up.sh`. Para zerar: `kubectl delete ns gfcoin-shop`.
+- Roda como o usuário não-root da imagem (uid 999).
+- **Traces e métricas**: agente Java do OpenTelemetry (v2.34.0), injetado sem mudar a imagem. Um initContainer copia o `javaagent.jar` da imagem `autoinstrumentation-java` para um `emptyDir`, e a JVM o carrega via `JAVA_TOOL_OPTIONS`. Ele envia ao `k8s-monitoring-alloy-receiver:4318`. Traces incluem as queries no PostgreSQL. No Tempo: `{resource.service.name="gfcoin-shop"}`. Para trocar a versão, mude a tag da imagem do initContainer em `base/app.yaml`.
+- **Logs**: coletados do stdout pelo `alloy-logs` (`{cluster="lab", namespace="gfcoin-shop"}`). O export de logs via OTLP está desligado para não duplicar.
+- As probes são TCP, para não gerar traces a cada 10s.
 
 ## Acesso a serviços pelo navegador do Windows
 O IP do minikube (`minikube ip`, 192.168.49.2) não é acessível direto do Windows. Use:

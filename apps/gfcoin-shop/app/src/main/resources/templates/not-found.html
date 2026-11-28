@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Não encontrado')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar}"></header>
+<main class="container narrow empty">
+    <h1>404</h1>
+    <p th:text="${message} ?: 'Página não encontrada.'">Página não encontrada.</p>
+    <a class="btn btn-primary" th:href="@{/}">Voltar para a loja</a>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

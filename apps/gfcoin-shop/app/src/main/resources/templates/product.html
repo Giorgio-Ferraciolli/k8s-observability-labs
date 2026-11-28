@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org"
+      xmlns:sec="http://www.thymeleaf.org/extras/spring-security">
+<head th:replace="~{fragments/layout :: head(${product.name})}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar}"></header>
+
+<main class="container">
+    <a class="back" th:href="@{/}">← Voltar aos produtos</a>
+    <div th:replace="~{fragments/layout :: alerts}"></div>
+
+    <article class="product-detail">
+        <div class="detail-img">
+            <img th:src="@{${product.imageUrl}}" th:alt="${product.name}">
+        </div>
+        <div class="detail-info">
+            <h1 th:text="${product.name}">Produto</h1>
+            <p class="muted">Vendido por <strong th:text="${product.seller.username}">vendedor</strong>
+                · anunciado em <span th:text="${@fmt.date(product.createdAt)}"></span></p>
+
+            <div class="price price-lg"><span class="coin">GF</span> <span th:text="${@fmt.coin(product.price)}">0,00</span></div>
+
+            <p class="stock" th:if="${product.available}" th:text="${product.stock} + ' em estoque'">1 em estoque</p>
+            <p class="stock soldout" th:unless="${product.available}">Esgotado</p>
+
+            <p class="description" th:text="${product.description}">Descrição</p>
+
+            <th:block sec:authorize="isAuthenticated()">
+                <th:block th:if="${currentUser != null and currentUser.id == product.seller.id}">
+                    <div class="alert alert-info">Este produto é seu.</div>
+                </th:block>
+                <th:block th:unless="${currentUser != null and currentUser.id == product.seller.id}">
+                    <form th:if="${product.available}" th:action="@{/products/{id}/buy(id=${product.id})}" method="post"
+                          class="buy-form" th:data-confirm="|Confirmar compra de ${product.name} por ${@fmt.coin(product.price)} GFCoin?|">
+                        <button type="submit" class="btn btn-primary btn-lg">Comprar com GFCoin</button>
+                    </form>
+                    <p class="muted small" th:if="${currentUser != null}">
+                        Seu saldo: <strong th:text="${@fmt.coin(currentUser.balance)} + ' GFCoin'"></strong>
+                    </p>
+                </th:block>
+            </th:block>
+            <th:block sec:authorize="!isAuthenticated()">
+                <a class="btn btn-primary btn-lg" th:href="@{/login}">Entre para comprar</a>
+            </th:block>
+        </div>
+    </article>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

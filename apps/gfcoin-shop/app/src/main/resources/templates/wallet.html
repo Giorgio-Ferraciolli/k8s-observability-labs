@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Minha carteira')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar}"></header>
+
+<main class="container">
+    <div th:replace="~{fragments/layout :: alerts}"></div>
+
+    <section class="wallet-card">
+        <div>
+            <p class="muted">Saldo de <strong th:text="${currentUser.username}">usuário</strong></p>
+            <div class="price price-xl"><span class="coin">GF</span> <span th:text="${@fmt.coin(currentUser.balance)}">0,00</span></div>
+        </div>
+        <a class="btn btn-primary" th:href="@{/products/new}">+ Vender produto</a>
+    </section>
+
+    <h2>Meus produtos</h2>
+    <p class="muted" th:if="${#lists.isEmpty(myProducts)}">Você ainda não anunciou nenhum produto.</p>
+    <div class="grid" th:unless="${#lists.isEmpty(myProducts)}">
+        <a class="card" th:each="p : ${myProducts}" th:href="@{/products/{id}(id=${p.id})}">
+            <div class="card-img">
+                <img th:src="@{${p.imageUrl}}" th:alt="${p.name}" loading="lazy">
+                <span class="badge badge-soldout" th:unless="${p.available}">Esgotado</span>
+            </div>
+            <div class="card-body">
+                <h3 th:text="${p.name}">Produto</h3>
+                <p class="muted small" th:text="${p.stock} + ' em estoque'"></p>
+                <div class="price"><span class="coin small">GF</span> <span th:text="${@fmt.coin(p.price)}">0,00</span></div>
+            </div>
+        </a>
+    </div>
+
+    <div class="two-cols">
+        <section>
+            <h2>Compras</h2>
+            <p class="muted" th:if="${#lists.isEmpty(purchases)}">Nenhuma compra ainda.</p>
+            <table class="table" th:unless="${#lists.isEmpty(purchases)}">
+                <thead><tr><th>Data</th><th>Produto</th><th>Vendedor</th><th class="num">Valor</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${purchases}">
+                    <td th:text="${@fmt.date(t.createdAt)}"></td>
+                    <td><a th:href="@{/products/{id}(id=${t.product.id})}" th:text="${t.product.name}"></a></td>
+                    <td th:text="${t.seller.username}"></td>
+                    <td class="num neg" th:text="'-' + ${@fmt.coin(t.amount)}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+        <section>
+            <h2>Vendas</h2>
+            <p class="muted" th:if="${#lists.isEmpty(sales)}">Nenhuma venda ainda.</p>
+            <table class="table" th:unless="${#lists.isEmpty(sales)}">
+                <thead><tr><th>Data</th><th>Produto</th><th>Comprador</th><th class="num">Valor</th></tr></thead>
+                <tbody>
+                <tr th:each="t : ${sales}">
+                    <td th:text="${@fmt.date(t.createdAt)}"></td>
+                    <td><a th:href="@{/products/{id}(id=${t.product.id})}" th:text="${t.product.name}"></a></td>
+                    <td th:text="${t.buyer.username}"></td>
+                    <td class="num pos" th:text="'+' + ${@fmt.coin(t.amount)}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

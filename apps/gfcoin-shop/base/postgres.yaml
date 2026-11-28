@@ -1,0 +1,66 @@
+# PostgreSQL 16 (equivalente ao serviço "db" do docker-compose), com volume persistente.
+apiVersion: v1
+kind: Service
+metadata:
+  name: gfcoin-db
+spec:
+  selector:
+    app: gfcoin-db
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: gfcoin-db
+spec:
+  serviceName: gfcoin-db
+  replicas: 1
+  selector:
+    matchLabels:
+      app: gfcoin-db
+  template:
+    metadata:
+      labels:
+        app: gfcoin-db
+    spec:
+      containers:
+        - name: postgres
+          image: postgres:16-alpine
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - name: POSTGRES_DB
+              value: gfcoin
+            - name: POSTGRES_USER
+              valueFrom: { secretKeyRef: { name: gfcoin-db, key: POSTGRES_USER } }
+            - name: POSTGRES_PASSWORD
+              valueFrom: { secretKeyRef: { name: gfcoin-db, key: POSTGRES_PASSWORD } }
+            # Subpasta: a raiz do volume pode conter lost+found, que o initdb rejeita.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d gfcoin"] }
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -U \"$POSTGRES_USER\" -d gfcoin"] }
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - name: pgdata
+              mountPath: /var/lib/postgresql/data
+  volumeClaimTemplates:
+    - metadata:
+        name: pgdata
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 2Gi

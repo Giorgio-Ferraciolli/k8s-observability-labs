@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Entrar')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar}"></header>
+
+<main class="container auth">
+    <form class="panel form" th:action="@{/login}" method="post">
+        <h1>Entrar</h1>
+        <div th:replace="~{fragments/layout :: alerts}"></div>
+        <div class="alert alert-error" th:if="${param.error}">Usuário ou senha inválidos.</div>
+
+        <label>Usuário
+            <input type="text" name="username" autocomplete="username" required autofocus>
+        </label>
+        <label>Senha
+            <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg">Entrar</button>
+        <p class="muted small">Não tem conta? <a th:href="@{/register}">Cadastre-se e ganhe 1000 GFCoin</a></p>
+        <p class="muted small">Contas de demonstração: <code>alice</code> / <code>bob</code> — senha <code>senha123</code></p>
+    </form>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout :: head('Criar conta')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: navbar}"></header>
+
+<main class="container auth">
+    <form class="panel form" th:action="@{/register}" method="post">
+        <h1>Criar conta</h1>
+        <p class="muted">Todo novo usuário começa com <strong>1000 GFCoin</strong>.</p>
+        <div th:replace="~{fragments/layout :: alerts}"></div>
+
+        <label>Usuário
+            <input type="text" name="username" th:value="${username}" minlength="3" maxlength="30"
+                   pattern="[a-zA-Z0-9_.\-]{3,30}" title="3 a 30 caracteres: letras, números, _ . -"
+                   autocomplete="username" required autofocus>
+        </label>
+        <label>Senha
+            <input type="password" name="password" minlength="6" autocomplete="new-password" required>
+        </label>
+        <label>Confirmar senha
+            <input type="password" name="confirmPassword" minlength="6" autocomplete="new-password" required>
+        </label>
+        <button type="submit" class="btn btn-primary btn-lg">Criar conta</button>
+        <p class="muted small">Já tem conta? <a th:href="@{/login}">Entrar</a></p>
+    </form>
+</main>
+
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>
