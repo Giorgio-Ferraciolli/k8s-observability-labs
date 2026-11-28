@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste API GET & POST</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; max-width: 720px; margin: 40px auto; padding: 0 20px; background: #f8fafc; color: #1e293b; }
+        .card { background: #ffffff; padding: 20px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        h1 { font-size: 1.5rem; margin-bottom: 20px; }
+        h2 { font-size: 1.1rem; margin-top: 0; }
+        input[type="text"] { width: 70%; padding: 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+        button { padding: 10px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 14px; }
+        .btn-post { background: #2563eb; color: white; }
+        .btn-post:hover { background: #1d4ed8; }
+        .btn-get { background: #059669; color: white; }
+        .btn-get:hover { background: #047857; }
+        pre { background: #0f172a; color: #38bdf8; padding: 16px; border-radius: 6px; overflow-x: auto; font-size: 13px; min-height: 120px; }
+    </style>
+</head>
+<body>
+    <h1>Painel de Testes — FastAPI + Docker</h1>
+
+    <div class="card">
+        <h2>1. Enviar Dados (POST /api/data)</h2>
+        <form id="postForm">
+            <input type="text" id="mensagemInput" placeholder="Digite uma mensagem..." required />
+            <button type="submit" class="btn-post">Enviar POST</button>
+        </form>
+    </div>
+
+    <div class="card">
+        <h2>2. Consultar Dados (GET /api/data)</h2>
+        <button id="getBtn" class="btn-get">Buscar Registros (GET)</button>
+    </div>
+
+    <div class="card">
+        <h2>Resposta da API (JSON)</h2>
+        <pre id="output">Aguardando requisição...</pre>
+    </div>
+
+    <script>
+        const output = document.getElementById('output');
+
+        // Requisição POST
+        document.getElementById('postForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const mensagem = document.getElementById('mensagemInput').value;
+            try {
+                const res = await fetch('/api/data', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ mensagem })
+                });
+                const data = await res.json();
+                output.textContent = JSON.stringify(data, null, 2);
+                document.getElementById('mensagemInput').value = '';
+            } catch (err) {
+                output.textContent = 'Erro na requisição POST: ' + err.message;
+            }
+        });
+
+        // Requisição GET
+        document.getElementById('getBtn').addEventListener('click', async () => {
+            try {
+                const res = await fetch('/api/data');
+                const data = await res.json();
+                output.textContent = JSON.stringify(data, null, 2);
+            } catch (err) {
+                output.textContent = 'Erro na requisição GET: ' + err.message;
+            }
+        });
+    </script>
+</body>
+</html>

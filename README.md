@@ -1,1 +1,74 @@
-# k8s-observability-labs
+# Lab Kubernetes (minikube)
+
+Cluster de estudo no WSL2 usando o **Docker Engine nativo do WSL** como driver (não o Docker Desktop).
+
+## Ambiente
+| Item | Valor |
+|---|---|
+| minikube | v1.39.0 (`~/.local/bin/minikube`) |
+| kubectl | v1.37.3 (`~/.local/bin/kubectl`) |
+| helm | v4.3.2 (`~/.local/bin/helm`) |
+| Kubernetes | v1.37.0 (runtime containerd) |
+| Perfil | `lab`: 1 nó, 4 CPUs, 8 GB (WSL tem ~11.7 GB) |
+| Addons | ingress, metrics-server, dashboard, storage-provisioner |
+
+Recursos são definidos em `cluster/scripts/up.sh`. Para alterar memória/CPU é preciso recriar o cluster (`down.sh` + `up.sh`).
+
+> Com o driver docker, `kubectl describe node` mostra a memória total do WSL. O limite real é o do container (`docker inspect lab --format '{{.HostConfig.Memory}}'`).
+
+### Instalar minikube/kubectl do zero (sem sudo)
+```bash
+curl -fsSLo ~/.local/bin/minikube https://storage.googleapis.com/minikube/releases/latest/minikube-linux-amd64
+curl -fsSLo ~/.local/bin/kubectl "https://dl.k8s.io/release/$(curl -fsSL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+chmod +x ~/.local/bin/minikube ~/.local/bin/kubectl
+```
+
+## Comandos
+| Ação | Comando |
+|---|---|
+| Subir / religar | `./cluster/scripts/up.sh` |
+| Parar (mantém estado) | `./cluster/scripts/stop.sh` |
+| Apagar tudo | `./cluster/scripts/down.sh` |
+| Dashboard no navegador | `./cluster/scripts/dashboard.sh` (parar: `dashboard.sh stop`) |
+| Acessar Services do Windows | `./cluster/scripts/tunnel.sh` (terminal separado) |
+| Status | `minikube status -p lab` |
+| Alloy → Grafana Cloud | `./infra/observability/install.sh` (requer `infra/observability/secrets.env`, ver `.example`) |
+
+## Dashboard
+`./cluster/scripts/dashboard.sh` sobe um `kubectl proxy` em background na porta 8001. Abra no navegador do Windows:
+
+http://localhost:8001/api/v1/namespaces/kubernetes-dashboard/services/http:kubernetes-dashboard:/proxy/
+
+O proxy não volta sozinho depois de reiniciar o WSL ou recriar o cluster. Nesses casos, rode o script de novo.
+
+## Apps
+### myapp-python (FastAPI + frontend de teste GET/POST)
+Código em `apps/myapp-python/src`, manifests Kustomize em `apps/myapp-python/base` + `overlays/lab` (namespace `myapp-python`).
+
+```bash
+# build da imagem direto no minikube (sem registry) + deploy
+minikube -p lab image build -t myapp-python:0.2.0 apps/myapp-python/src
+kubectl apply -k apps/myapp-python/overlays/lab
+./apps/myapp-python/expose.sh          # http://localhost:8080 (Swagger em /docs)
+```
+Ao mudar o código: suba a tag (ex. `0.2.1`) no build e em `overlays/lab/kustomization.yaml`, aplique de novo e rode o `expose.sh` (o port-forward cai quando o pod é recriado).
+Fica com 1 réplica de propósito: os dados são guardados em memória e se perdem quando o pod reinicia.
+Observabilidade (Grafana Cloud):
+- **Traces e métricas**: auto-instrumentação OpenTelemetry (`opentelemetry-instrument` no Dockerfile, sem mudar o `app.py`), enviando via OTLP HTTP ao `k8s-monitoring-alloy-receiver.monitoring:4318`. Configuração pelas variáveis `OTEL_*` em `base/deployment.yaml`. No Tempo: `{resource.service.name="myapp-python"}`.
+- **Logs**: coletados do stdout do pod pelo `alloy-logs` (`{cluster="lab", namespace="myapp-python"}`). O export de logs via OTLP está desligado para não duplicar.
+- Probes são TCP para não gerar traces a cada 10s.
+
+## Acesso a serviços pelo navegador do Windows
+O IP do minikube (`minikube ip`, 192.168.49.2) não é acessível direto do Windows. Use:
+- `minikube tunnel -p lab` → LoadBalancer/ingress em 127.0.0.1
+- `minikube service <svc> --url -p lab`
+- `kubectl port-forward svc/<svc> 8080:80` → http://localhost:8080
+
+## Estrutura
+- `cluster/`  criação e ciclo de vida do cluster
+- `infra/`    componentes de plataforma (values.yaml do Helm por componente)
+- `apps/`     aplicações de teste (Kustomize: base + overlays)
+- `namespaces/` namespaces, quotas, RBAC *(a criar)*
+- `helm/`     charts próprios *(a criar)*
+- `manifests-soltos/` exercícios rápidos *(a criar)*
+- `docs/`     anotações e troubleshooting *(a criar)*

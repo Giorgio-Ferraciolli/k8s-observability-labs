@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: myapp-python
+spec:
+  # 1 réplica: os dados ficam em memória no processo. Com 2+ réplicas cada pod
+  # teria sua própria lista e o GET mostraria resultados diferentes a cada request.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: myapp-python
+  template:
+    metadata:
+      labels:
+        app: myapp-python
+    spec:
+      containers:
+        - name: myapp-python
+          image: myapp-python:0.2.0
+          imagePullPolicy: IfNotPresent # imagem construída dentro do minikube, sem registry
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            - name: PORT
+              value: "8000"
+            # --- OpenTelemetry -> Alloy receiver (que repassa ao Grafana Cloud) ---
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: OTEL_SERVICE_NAME
+              value: myapp-python
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "deployment.environment.name=lab,k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME)"
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: http/protobuf
+            - name: OTEL_TRACES_EXPORTER
+              value: otlp
+            - name: OTEL_METRICS_EXPORTER
+              value: otlp
+            - name: OTEL_METRIC_EXPORT_INTERVAL
+              value: "15000"
+            # Logs já são coletados do stdout do pod pelo alloy-logs; OTLP aqui duplicaria.
+            - name: OTEL_LOGS_EXPORTER
+              value: none
+          # Probes TCP: probes HTTP em /api/data gerariam um trace a cada 10s.
+          readinessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket: { port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { memory: 256Mi }
