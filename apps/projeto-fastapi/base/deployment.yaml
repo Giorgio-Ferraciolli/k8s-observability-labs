@@ -1,0 +1,64 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-servidores
+spec:
+  # 1 réplica: os servidores ficam em memória no processo. Com 2+ réplicas cada
+  # pod teria sua própria lista e GET/PUT/DELETE dariam resultados inconsistentes.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-servidores
+  template:
+    metadata:
+      labels:
+        app: api-servidores
+      annotations:
+        # O Alloy (alloy-metrics) descobre o pod por estas annotations e coleta o
+        # /metrics. Substitui o Prometheus do docker-compose.
+        k8s.grafana.com/scrape: "true"
+        k8s.grafana.com/job: api-servidores
+        k8s.grafana.com/metrics.portNumber: "8000"
+        k8s.grafana.com/metrics.path: /metrics
+        k8s.grafana.com/metrics.scrapeInterval: 15s
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000 # appuser criado no Dockerfile
+        runAsGroup: 1000
+      containers:
+        - name: api
+          image: api-servidores:1.0.0
+          imagePullPolicy: IfNotPresent # imagem construída dentro do minikube, sem registry
+          ports:
+            - name: http
+              containerPort: 8000
+          env:
+            # Traces: o código já usa OTLP/HTTP; só trocamos o destino do Tempo do
+            # compose pelo receiver do Alloy, que repassa ao Grafana Cloud.
+            - name: OTEL_EXPORTER_OTLP_ENDPOINT
+              value: http://k8s-monitoring-alloy-receiver.monitoring.svc.cluster.local:4318
+            # Somados aos atributos definidos no código (service.name=api-servidores).
+            - name: POD_NAME
+              valueFrom: { fieldRef: { fieldPath: metadata.name } }
+            - name: POD_NAMESPACE
+              valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
+            - name: OTEL_RESOURCE_ATTRIBUTES
+              value: "k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME)"
+          # Probes em /metrics: a rota é ignorada pelo tracing e pelo middleware de
+          # métricas da própria app, então as probes não poluem traces nem contadores.
+          readinessProbe:
+            httpGet: { path: /metrics, port: http }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /metrics, port: http }
+            initialDelaySeconds: 10
+            periodSeconds: 20
+          resources:
+            requests: { cpu: 50m, memory: 96Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }

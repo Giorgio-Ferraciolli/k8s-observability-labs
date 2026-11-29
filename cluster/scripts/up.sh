@@ -16,7 +16,7 @@ kubectl get nodes -o wide
 echo "Aguardando workloads ficarem prontos..."
 kubectl wait --for=condition=Available deploy --all -A --timeout=300s >/dev/null || true
 "$ROOT/cluster/scripts/dashboard.sh"
-for app in myapp-python gfcoin-shop; do
+for app in myapp-python gfcoin-shop projeto-fastapi; do
   if kubectl get ns "$app" >/dev/null 2>&1; then
     "$ROOT/apps/$app/expose.sh"
   fi

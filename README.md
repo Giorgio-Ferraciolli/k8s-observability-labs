@@ -30,7 +30,7 @@ chmod +x ~/.local/bin/minikube ~/.local/bin/kubectl
 | Parar (mantém estado) | `./cluster/scripts/stop.sh` |
 | Apagar tudo | `./cluster/scripts/down.sh` |
 | Dashboard no navegador | `./cluster/scripts/dashboard.sh` (parar: `dashboard.sh stop`) |
-| Apps no navegador | sobem junto com o `up.sh`: myapp-python em :8080, gfcoin-shop em :8081 |
+| Apps no navegador | sobem junto com o `up.sh`: myapp-python em :8080, gfcoin-shop em :8081, projeto-fastapi em :8082 |
 | Acessar Services do Windows | `./cluster/scripts/tunnel.sh` (terminal separado) |
 | Status | `minikube status -p lab` |
 | Alloy → Grafana Cloud | `./infra/observability/install.sh` (requer `infra/observability/secrets.env`, ver `.example`) |
@@ -78,6 +78,25 @@ kubectl apply -k apps/gfcoin-shop/overlays/lab
 - **Traces e métricas**: agente Java do OpenTelemetry (v2.34.0), injetado sem mudar a imagem. Um initContainer copia o `javaagent.jar` da imagem `autoinstrumentation-java` para um `emptyDir`, e a JVM o carrega via `JAVA_TOOL_OPTIONS`. Ele envia ao `k8s-monitoring-alloy-receiver:4318`. Traces incluem as queries no PostgreSQL. No Tempo: `{resource.service.name="gfcoin-shop"}`. Para trocar a versão, mude a tag da imagem do initContainer em `base/app.yaml`.
 - **Logs**: coletados do stdout pelo `alloy-logs` (`{cluster="lab", namespace="gfcoin-shop"}`). O export de logs via OTLP está desligado para não duplicar.
 - As probes são TCP, para não gerar traces a cada 10s.
+
+### projeto-fastapi (API de Gerenciamento de Servidores, Python 3.14)
+CRUD de servidores (hostname/IP) já instrumentado pelo próprio código: OpenTelemetry (traces), `prometheus_client` (`/metrics` com exemplars) e logs com `trace_id`. Projeto original em `apps/projeto-fastapi/app` (cópia de `/home/python/projeto-fastapi`, sem `.venv`), manifests em `base/` + `overlays/lab` (namespace `projeto-fastapi`, Deployment/Service `api-servidores`).
+
+```bash
+# O .dockerignore do projeto lista o próprio Dockerfile, e o "minikube image build" não aceita isso.
+# Por isso o build é feito no Docker do WSL e a imagem é carregada no minikube:
+docker build -t api-servidores:1.0.0 apps/projeto-fastapi/app
+minikube -p lab image load api-servidores:1.0.0
+kubectl apply -k apps/projeto-fastapi/overlays/lab
+./apps/projeto-fastapi/expose.sh    # http://localhost:8082 (Swagger em /docs)
+```
+- O Prometheus, o Tempo e o Grafana do `docker-compose.yml` **não** sobem no cluster. O Alloy faz esse papel e envia ao Grafana Cloud:
+  - **Traces**: `OTEL_EXPORTER_OTLP_ENDPOINT` aponta para o `k8s-monitoring-alloy-receiver:4318`, no lugar de `tempo:4318`. No Tempo: `{resource.service.name="api-servidores"}`.
+  - **Métricas**: o `alloy-metrics` coleta o `/metrics` a cada 15s, por causa das annotations `k8s.grafana.com/scrape` no pod. Ex.: `api_requests_total{namespace="projeto-fastapi"}`.
+  - **Logs**: `{cluster="lab", namespace="projeto-fastapi"}`.
+- As probes usam `/metrics`, que o app já ignora no tracing e nas próprias métricas, então não geram ruído.
+- Fica com 1 réplica porque os dados ficam em memória e voltam aos 2 servidores iniciais a cada restart.
+- Roda como `appuser` (uid 1000), com root filesystem somente leitura e sem capabilities.
 
 ## Acesso a serviços pelo navegador do Windows
 O IP do minikube (`minikube ip`, 192.168.49.2) não é acessível direto do Windows. Use:

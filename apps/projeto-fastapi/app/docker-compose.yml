@@ -1,0 +1,91 @@
+# -----------------------------------------------------------------------------
+# No cluster Kubernetes (lab), só a API sobe (apps/projeto-fastapi/base).
+# Prometheus, Tempo e Grafana estão comentados abaixo porque o Grafana Alloy do
+# cluster faz esse papel e envia tudo ao Grafana Cloud:
+#   - traces  -> k8s-monitoring-alloy-receiver:4318 (no lugar do tempo:4318)
+#   - métricas -> alloy-metrics coleta o /metrics (no lugar do prometheus)
+#   - visualização -> Grafana Cloud (no lugar do grafana local)
+# Para rodar a stack completa localmente, descomente os blocos marcados.
+# -----------------------------------------------------------------------------
+services:
+  # API FastAPI construída a partir do Dockerfile da raiz
+  api:
+    build: .
+    image: api-servidores:latest
+    container_name: api
+    ports:
+      - "8000:8000"
+    environment:
+      # Envia os traces para o Tempo pela rede interna do compose.
+      # Com o Tempo comentado, o envio de traces falha (a API continua funcionando).
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    # [NÃO SOBE NO K8S] depende do Tempo, que está comentado
+    # depends_on:
+    #   - tempo
+    restart: unless-stopped
+
+  # [NÃO SOBE NO K8S] substituído pelo alloy-metrics + Grafana Cloud
+  # # Coleta as métricas expostas pela API em /metrics
+  # # e recebe via remote write as métricas geradas pelo Tempo
+  # prometheus:
+  #   image: prom/prometheus:latest
+  #   container_name: prometheus
+  #   command:
+  #     - --config.file=/etc/prometheus/prometheus.yml
+  #     - --storage.tsdb.path=/prometheus
+  #     # Permite o Tempo enviar métricas de APM (span-metrics / service graph)
+  #     - --web.enable-remote-write-receiver
+  #     # Armazena exemplars (ligação métrica -> trace)
+  #     - --enable-feature=exemplar-storage
+  #   ports:
+  #     - "9090:9090"
+  #   volumes:
+  #     # Arquivo de configuração (somente leitura)
+  #     - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+  #     # Persiste os dados coletados
+  #     - prometheus_data:/prometheus
+  #   depends_on:
+  #     - api
+  #   restart: unless-stopped
+
+  # [NÃO SOBE NO K8S] substituído pelo alloy-receiver + Grafana Cloud (Tempo)
+  # # Armazena os traces enviados pela API via OTLP
+  # tempo:
+  #   # Versão fixada: o Tempo 3.x mudou a arquitetura e usa outra configuração
+  #   image: grafana/tempo:2.10.0
+  #   container_name: tempo
+  #   # Simplifica permissões do volume (ambiente de laboratório)
+  #   user: root
+  #   command: ["-config.file=/etc/tempo.yaml"]
+  #   ports:
+  #     - "3200:3200"   # API do Tempo (usada pelo Grafana)
+  #     - "4317:4317"   # OTLP gRPC
+  #     - "4318:4318"   # OTLP HTTP (usado pela API)
+  #   volumes:
+  #     - ./monitoring/tempo/tempo.yaml:/etc/tempo.yaml:ro
+  #     - tempo_data:/var/tempo
+  #   restart: unless-stopped
+
+  # [NÃO SOBE NO K8S] substituído pelo Grafana Cloud
+  # # Dashboards para visualizar métricas e traces
+  # grafana:
+  #   image: grafana/grafana:latest
+  #   container_name: grafana
+  #   ports:
+  #     - "3000:3000"
+  #   volumes:
+  #     # Persiste dashboards e configurações
+  #     - grafana_data:/var/lib/grafana
+  #     # Cria os datasources Prometheus e Tempo automaticamente
+  #     - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+  #   depends_on:
+  #     - prometheus
+  #     - tempo
+  #   restart: unless-stopped
+
+# [NÃO SOBE NO K8S] volumes dos serviços de monitoramento comentados acima
+# # Volumes nomeados para manter os dados entre reinicializações
+# volumes:
+#   prometheus_data:
+#   tempo_data:
+#   grafana_data:
