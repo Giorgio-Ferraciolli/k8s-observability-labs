@@ -2,6 +2,11 @@
 
 Cluster de estudo no WSL2 usando o **Docker Engine nativo do WSL** como driver (não o Docker Desktop).
 
+> **Monitoramento desativado (2026-12-08).** O Alloy (`k8s-monitoring`) foi desinstalado, o namespace `monitoring` e a CRD `alloys.collectors.grafana.com` foram removidos e o `infra/observability/secrets.env` está em branco. Os apps estão com o envio OpenTelemetry desligado: variáveis marcadas `MONITORAMENTO DESATIVADO` em `apps/*/base/`. Para reativar com um Grafana Cloud novo:
+> 1. Preencha `infra/observability/secrets.env` e atualize as URLs em `infra/observability/values.yaml` (hoje apontam para a stack antiga).
+> 2. Rode `./infra/observability/install.sh`.
+> 3. Remova as variáveis `MONITORAMENTO DESATIVADO` dos três apps e rode `kubectl apply -k apps/<app>/overlays/lab`.
+
 ## Ambiente
 | Item | Valor |
 |---|---|
@@ -33,7 +38,7 @@ chmod +x ~/.local/bin/minikube ~/.local/bin/kubectl
 | Apps no navegador | sobem junto com o `up.sh`: myapp-python em :8080, gfcoin-shop em :8081, projeto-fastapi em :8082 |
 | Acessar Services do Windows | `./cluster/scripts/tunnel.sh` (terminal separado) |
 | Status | `minikube status -p lab` |
-| Alloy → Grafana Cloud | `./infra/observability/install.sh` (requer `infra/observability/secrets.env`, ver `.example`) |
+| Alloy → Grafana Cloud (**desativado**) | `./infra/observability/install.sh` (requer `infra/observability/secrets.env`, ver `.example`) |
 
 ## Dashboard
 `./cluster/scripts/dashboard.sh` sobe um `kubectl proxy` em background na porta 8001. Abra no navegador do Windows:

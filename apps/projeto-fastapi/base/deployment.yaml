@@ -45,6 +45,11 @@ spec:
               valueFrom: { fieldRef: { fieldPath: metadata.namespace } }
             - name: OTEL_RESOURCE_ATTRIBUTES
               value: "k8s.namespace.name=$(POD_NAMESPACE),k8s.pod.name=$(POD_NAME)"
+            # MONITORAMENTO DESATIVADO (Alloy/Grafana removidos do cluster). Para reativar,
+            # apague a variável abaixo depois de reinstalar o infra/observability.
+            # Efeito: sem traces, sem header X-Trace-ID e logs com trace_id=None.
+            - name: OTEL_SDK_DISABLED
+              value: "true"
           # Probes em /metrics: a rota é ignorada pelo tracing e pelo middleware de
           # métricas da própria app, então as probes não poluem traces nem contadores.
           readinessProbe:

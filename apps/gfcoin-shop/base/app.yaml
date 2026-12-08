@@ -102,6 +102,10 @@ spec:
             # Logs já são coletados do stdout do pod pelo alloy-logs; OTLP aqui duplicaria.
             - name: OTEL_LOGS_EXPORTER
               value: none
+            # MONITORAMENTO DESATIVADO (Alloy/Grafana removidos do cluster). Para reativar,
+            # apague a variável abaixo depois de reinstalar o infra/observability.
+            - name: OTEL_JAVAAGENT_ENABLED
+              value: "false"
           # JVM demora para subir: startupProbe segura liveness/readiness até a porta abrir.
           startupProbe:
             tcpSocket: { port: http }
